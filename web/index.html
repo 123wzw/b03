@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>分布式任务调度系统 - 3D可视化</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; }
+        #container { width: 100vw; height: 100vh; }
+        #ui { position: absolute; top: 20px; left: 20px; z-index: 100; }
+        .panel {
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+            min-width: 280px;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .panel h3 { margin-bottom: 10px; border-bottom: 1px solid #444; padding-bottom: 5px; }
+        .btn {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-right: 5px;
+            margin-bottom: 5px;
+            font-size: 14px;
+        }
+        .btn:hover { background: #45a049; }
+        .btn.secondary { background: #2196F3; }
+        .btn.secondary:hover { background: #0b7dda; }
+        .btn.danger { background: #f44336; }
+        .btn.danger:hover { background: #da190b; }
+        input, select {
+            width: 100%;
+            padding: 8px;
+            margin: 5px 0;
+            border-radius: 5px;
+            border: 1px solid #ddd;
+            font-size: 14px;
+        }
+        .task-item {
+            background: rgba(255,255,255,0.1);
+            padding: 10px;
+            margin: 8px 0;
+            border-radius: 5px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .task-item:hover { background: rgba(255,255,255,0.2); }
+        .task-item.high { border-left: 3px solid #f44336; }
+        .task-item.medium { border-left: 3px solid #ff9800; }
+        .task-item.low { border-left: 3px solid #4CAF50; }
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #333;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4CAF50, #8BC34A);
+            transition: width 0.3s;
+        }
+        .priority-tag {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 11px;
+            margin-left: 5px;
+        }
+        .priority-high { background: #f44336; }
+        .priority-medium { background: #ff9800; }
+        .priority-low { background: #4CAF50; }
+        #status { position: absolute; bottom: 20px; left: 20px; color: white; font-size: 12px; }
+        .legend { position: absolute; bottom: 20px; right: 20px; }
+        .legend-item { display: flex; align-items: center; margin: 5px 0; color: white; font-size: 12px; }
+        .legend-color { width: 15px; height: 15px; border-radius: 3px; margin-right: 8px; }
+        #logModal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.8);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        #logModal.show { display: flex; }
+        .modal-content {
+            background: #1a1a2e;
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            width: 80%;
+            max-width: 700px;
+            max-height: 80vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #444;
+        }
+        .modal-body {
+            flex: 1;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+        }
+        .log-entry {
+            padding: 8px;
+            margin: 5px 0;
+            border-radius: 4px;
+            background: rgba(255,255,255,0.05);
+        }
+        .log-entry.INFO { border-left: 3px solid #2196F3; }
+        .log-entry.PROGRESS { border-left: 3px solid #FF9800; }
+        .log-entry.ERROR { border-left: 3px solid #f44336; }
+        .log-time { color: #888; font-size: 11px; }
+        .worker-status {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px;
+            margin: 5px 0;
+            border-radius: 5px;
+            font-size: 12px;
+        }
+        .worker-status.idle { background: rgba(76, 175, 80, 0.2); }
+        .worker-status.busy { background: rgba(255, 152, 0, 0.2); }
+        .refresh-indicator {
+            font-size: 11px;
+            color: #888;
+            margin-top: 5px;
+        }
+        .refresh-indicator.active { color: #4CAF50; }
+    </style>
+</head>
+<body>
+    <div id="container"></div>
+
+    <div id="ui">
+        <div class="panel">
+            <h3>📋 提交任务</h3>
+            <select id="taskType">
+                <option value="3D_RENDER">🎨 3D模型渲染</option>
+                <option value="AI_INFERENCE">🤖 AI推理</option>
+                <option value="DEFAULT">⚙️ 默认任务</option>
+            </select>
+            <select id="priority">
+                <option value="high">🔴 高优先级</option>
+                <option value="medium" selected>🟠 中优先级</option>
+                <option value="low">🟢 低优先级</option>
+            </select>
+            <input type="text" id="payload" placeholder="任务描述/参数" value="sample_task">
+            <button class="btn" onclick="submitTask()">提交任务</button>
+            <button class="btn secondary" onclick="submitMultipleTasks()">批量提交5个</button>
+        </div>
+
+        <div class="panel">
+            <h3>🔧 工作节点状态</h3>
+            <div id="workerStatusList"></div>
+            <div class="refresh-indicator" id="refreshIndicator">自动刷新: 每5秒</div>
+        </div>
+
+        <div class="panel">
+            <h3>📊 任务队列 (点击查看日志)</h3>
+            <div id="taskList"></div>
+        </div>
+    </div>
+
+    <div class="panel legend">
+        <h3>📍 图例</h3>
+        <div class="legend-item"><div class="legend-color" style="background: #2196F3;"></div>调度器</div>
+        <div class="legend-item"><div class="legend-color" style="background: #4CAF50;"></div>工作节点(空闲)</div>
+        <div class="legend-item"><div class="legend-color" style="background: #FF9800;"></div>工作节点(忙碌)</div>
+        <div class="legend-item"><div class="legend-color" style="background: #f44336;"></div>高优先级任务</div>
+        <div class="legend-item"><div class="legend-color" style="background: #9C27B0;"></div>中优先级任务</div>
+        <div class="legend-item"><div class="legend-color" style="background: #4CAF50;"></div>低优先级任务</div>
+    </div>
+
+    <div id="status">连接状态: 未连接 | 说明: 鼠标拖拽旋转, 滚轮缩放, 拖拽节点</div>
+
+    <div id="logModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>📜 任务执行日志</h3>
+                <button class="btn danger" onclick="closeLogModal()">关闭</button>
+            </div>
+            <div class="modal-body" id="logContent"></div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
